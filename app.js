@@ -1,10 +1,12 @@
 import {startState,advance,replay,legal,check} from './engine.js';
 import {token,name} from './pieces.js';
 import {lessons} from './lessons.js';
+import {getGrowthLevel,setGrowthLevel,growthLabel,recordGrowth} from './growth.js';
 const $=id=>document.getElementById(id);
 const names=['유치원',...Array.from({length:6},(_,i)=>'초등 '+(i+1)+'학년'),...Array.from({length:3},(_,i)=>'중학생 '+(i+1)+'학년'),...Array.from({length:3},(_,i)=>'고등학생 '+(i+1)+'학년'),...Array.from({length:4},(_,i)=>'대학생 '+(i+1)+'학년'),'박사','교수','프로 선수'];
 const hints=['자유롭게 말을 골라요.','잡을 수 있는 말을 살펴요.','말의 가치를 살펴요.','중앙의 좋은 자리를 살펴요.','공격과 수비를 비교해요.','궁 주변을 살펴요.','한 수 뒤의 위치를 봐요.','상대의 응수를 살펴요.','두 수 앞을 비교해요.','후보 수를 더 살펴요.','포의 발판을 살펴요.','차의 길을 비교해요.','상대의 공격을 읽어요.','말의 안전을 비교해요.','세 수 앞을 살펴요.','후보를 골라 응수를 읽어요.','더 많은 후보를 비교해요.','말의 협력을 살펴요.','유력한 후보를 깊게 봐요.','현재 가장 깊게 읽는 단계예요.'];
-let view='home',mode='ai',level=1,side=1,active={mode:'ai',level:1,side:1},state=startState(),moves=[],started=false,sel=null,targets=[],worker=null,timeout=null,thinking=false,last=null,elapsed=0,clock=null,li=0,attempt=false,finished=false;
+const growthKey='junhyeok-janggi-growth';
+let soundPosition=null;let view='home',mode='ai',level=getGrowthLevel(growthKey),side=1,active={mode:'ai',level:getGrowthLevel(growthKey),side:1},state=startState(),moves=[],started=false,sel=null,targets=[],worker=null,timeout=null,thinking=false,last=null,elapsed=0,clock=null,li=0,attempt=false,finished=false,growthRecorded=false;
 function show(v){if(view==='game'&&clock!==null){elapsed+=Date.now()-clock;clock=null}view=v;
  for(const id of ['home','setup','game','learn'])$(id).hidden=id!==v;
  $('nav').hidden=v==='home';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b.closest('nav')&&b.dataset.view===v));
@@ -15,12 +17,12 @@ function show(v){if(view==='game'&&clock!==null){elapsed+=Date.now()-clock;clock
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>show(b.dataset.view));
 document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>show('game'));
 function choices(){document.querySelectorAll('[data-opp]').forEach(b=>b.classList.toggle('selected',b.dataset.opp===mode));$('aiPanel').hidden=mode!=='ai';$('sidePanel').hidden=mode!=='ai';
- document.querySelectorAll('[data-side]').forEach(b=>b.classList.toggle('selected',+b.dataset.side===side));$('hint').textContent=hints[level-1]}
+ document.querySelectorAll('[data-side]').forEach(b=>b.classList.toggle('selected',+b.dataset.side===side));$('hint').textContent=hints[level-1]+' · 함께 성장 중: '+growthLabel(level)}
 document.querySelectorAll('[data-opp]').forEach(b=>b.onclick=()=>{mode=b.dataset.opp;choices()});
 document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{side=+b.dataset.side;choices()});
 names.forEach((n,i)=>{const o=document.createElement('option');o.value=i+1;o.textContent=(i+1)+'단계 · '+n;$('level').append(o);
  const p=document.createElement('p');p.textContent=(i+1)+'단계 · '+n+' — '+hints[i];$('descriptions').append(p)});
-$('level').onchange=()=>{level=+$('level').value;choices()};$('help').onclick=()=>$('helpDialog').showModal();choices();
+$('level').onchange=()=>{level=setGrowthLevel(growthKey,+$('level').value);choices()};$('help').onclick=()=>$('helpDialog').showModal();$('level').value=level;choices();
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 function stop(){if(worker){worker.terminate();worker=null}clearTimeout(timeout);thinking=false}
 function human(){return active.mode==='human'||state.s===active.side}
@@ -35,12 +37,14 @@ function draw(allowed){const el=$('board');el.innerHTML=grid;const flip=active.m
  for(let n=0;n<90;n++){const i=flip?89-n:n,p=state.b[i],b=document.createElement('button');b.className='point';b.setAttribute('aria-label',String.fromCharCode(65+i%9)+(Math.floor(i/9)+1)+' '+name(p));
  if(p)b.innerHTML=token(p);if(i===sel)b.classList.add('chosen');if(targets.some(m=>m[1]===i))b.classList.add(p?'capture':'legal');if(last&&(last[0]===i||last[1]===i))b.classList.add('last');
  b.onclick=()=>square(i,allowed);el.append(b)}}
-function render(){if(!started)return;const allowed=state.done?[]:legal(state.b,state.s);
+function render(){if(!started)return;const position=state.b.join("");if(soundPosition!==null&&position!==soundPosition)playMoveSound();soundPosition=position;const allowed=state.done?[]:legal(state.b,state.s);
  draw(allowed);
  const bottom=active.mode==='human'?1:active.side,top=-bottom;
  for(const [id,s,label] of [['bottom',bottom,active.mode==='human'?'1P':'플레이어'],['top',top,active.mode==='human'?'2P':'컴퓨터']]){
   const e=$(id);e.textContent=label+' · '+(s===1?'초 🔵':'한 🔴')+(!state.done&&state.s===s?' · 차례':'');e.classList.toggle('active',!state.done&&state.s===s)}
- $('status').textContent=state.done||(thinking?'컴퓨터가 생각 중…':check(state.b,state.s)?'장군! 궁을 지켜요.':state.offer?'빅장! 길을 막거나 무승부를 받아들여요.':(state.s===1?'초':'한')+' 차례예요.');
+ let status=state.done?('장군! '+state.done):(thinking?'컴퓨터가 생각 중…':check(state.b,state.s)?'장군! 궁을 지켜요.':state.offer?'빅장! 길을 막거나 무승부를 받아들여요.':(state.s===1?'초':'한')+' 차례예요.');if(!state.done&&moves.length){const prior=replay(moves.slice(0,-1));if(check(prior.b,prior.s))status='멍군! '+status;else if(check(state.b,state.s))status='장군! '+status}
+ if(active.mode==='ai'&&!growthRecorded&&state.done){growthRecorded=true;if(state.done.includes('무승부'))status+=' · AI 단계 유지';else{const winner=state.done.startsWith('한')?1:-1,aiWon=winner===-active.side,result=recordGrowth(growthKey,aiWon);level=result.next;$('level').value=level;choices();status+=' · 다음 AI 단계 '+level+' '+growthLabel(level)}}
+ $('status').textContent=status;
  $('undo').disabled=!moves.length;$('pass').disabled=!!state.done||thinking||!human()||check(state.b,state.s);
  $('draw').hidden=!state.offer||!!state.done;$('draw').disabled=thinking||!human();
  $('history').textContent=moves.map((m,i)=>(i+1)+'. '+(m?String.fromCharCode(65+m[0]%9)+(Math.floor(m[0]/9)+1)+' → '+String.fromCharCode(65+m[1]%9)+(Math.floor(m[1]/9)+1):'쉼')).join('  ·  ')||'아직 둔 수가 없어요.';
@@ -56,7 +60,7 @@ function maybeAI(){if(!started||view!=='game'||state.done||human()||thinking)ret
  try{worker=new Worker('./ai.js',{type:'module'});worker.onmessage=e=>{if(e.data.move)latest=e.data.move;if(e.data.done)finish()};worker.onerror=finish;
  worker.postMessage({b:state.b,s:state.s,level:active.level});timeout=setTimeout(finish,2200)}catch(e){finish()}
 }
-$('start').onclick=()=>{stop();state=startState();moves=[];last=null;sel=null;targets=[];elapsed=0;clock=null;started=true;active={mode,level,side};show('game')};
+$('start').onclick=()=>{stop();level=getGrowthLevel(growthKey);$('level').value=level;choices();state=startState();moves=[];last=null;sel=null;targets=[];elapsed=0;clock=null;growthRecorded=false;started=true;active={mode,level,side};show('game')};
 $('undo').onclick=()=>{if(!moves.length)return;stop();moves.pop();state=replay(moves);
  if(active.mode==='ai'&&state.s!==active.side&&moves.length){moves.pop();state=replay(moves)}
  last=moves.at(-1)||null;sel=null;targets=[];if(clock===null&&view==='game'&&!state.done)clock=Date.now();render();maybeAI()};
@@ -74,7 +78,7 @@ function record(){return {version:1,moves,active,elapsed:duration(),date:new Dat
 function load(r){if(!r||r.version!==1)throw Error();const next=replay(r.moves);
  stop();state=next;moves=r.moves.slice();active={mode:r.active?.mode==='human'?'human':'ai',level:Math.min(20,Math.max(1,+r.active?.level||1)),side:r.active?.side===-1?-1:1};
  mode=active.mode;level=active.level;side=active.side;$('level').value=level;choices();
- elapsed=Math.max(0,Number(r.elapsed)||0);clock=null;started=true;sel=null;targets=[];last=moves.at(-1)||null;$('saveDialog').close();leave();show('game')}
+ elapsed=Math.max(0,Number(r.elapsed)||0);clock=null;started=true;growthRecorded=!!state.done;sel=null;targets=[];last=moves.at(-1)||null;$('saveDialog').close();leave();show('game')}
 function list(){const box=$('saves');box.textContent='';saves().forEach(r=>{const row=document.createElement('div');row.className='save-row';const p=document.createElement('span'),b=document.createElement('button');p.textContent=new Date(r.date).toLocaleString('ko-KR');b.textContent='이어 두기';b.onclick=()=>{try{load(r)}catch(e){$('saveMsg').textContent='기보를 읽지 못했어요.'}};row.append(p,b);box.append(row)})}
 function openSave(){$('localSave').hidden=!started;$('export').hidden=!started;$('saveMsg').textContent='';list();$('saveDialog').showModal()}
 $('save').onclick=$('load').onclick=$('homeLoad').onclick=openSave;
@@ -90,3 +94,7 @@ function lesson(){attempt=false;finished=false;const l=lessons[li];$('lessonTitl
  $('prev').disabled=li===0;$('next').disabled=true;$('next').textContent=li===lessons.length-1?'대국하기':'다음 →';numbers()}
 $('prev').onclick=()=>{if(li>0){li--;lesson()}};$('next').onclick=()=>{if(!finished)return;if(li===lessons.length-1)show('setup');else{li++;lesson()}};
 lesson();show('home');
+
+let moveSoundContext=null;function playMoveSound(){try{if(!moveSoundContext)moveSoundContext=new(window.AudioContext||window.webkitAudioContext)();if(moveSoundContext.state==="suspended")moveSoundContext.resume();const c=moveSoundContext,o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=420;g.gain.setValueAtTime(.05,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.09);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.1)}catch(e){}}document.getElementById("board").addEventListener("pointerdown",()=>{try{if(!moveSoundContext)moveSoundContext=new(window.AudioContext||window.webkitAudioContext)();if(moveSoundContext.state==="suspended")moveSoundContext.resume()}catch(e){}});
+
+function toHome(){if(started&&!state.done&&!confirm("대국이 끝나지 않았어요. 대국을 종료하고 메인 화면으로 갈까요?"))return;document.getElementById("menu").close();stop();leave();show("home")}function restartMatch(){if(started&&!state.done&&!confirm("진행 중인 대국을 다시 시작할까요?"))return;document.getElementById("menu").close();document.getElementById("start").click()}document.getElementById("homeGame").onclick=toHome;document.getElementById("restart").onclick=document.getElementById("menuRestart").onclick=restartMatch;
