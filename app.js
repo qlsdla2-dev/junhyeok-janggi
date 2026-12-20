@@ -43,7 +43,7 @@ function render(){if(!started)return;const position=state.b.join("");if(soundPos
  for(const [id,s,label] of [['bottom',bottom,active.mode==='human'?'1P':'플레이어'],['top',top,active.mode==='human'?'2P':'컴퓨터']]){
   const e=$(id);e.textContent=label+' · '+(s===1?'초 🔵':'한 🔴')+(!state.done&&state.s===s?' · 차례':'');e.classList.toggle('active',!state.done&&state.s===s)}
  let status=state.done?('장군! '+state.done):(thinking?'컴퓨터가 생각 중…':check(state.b,state.s)?'장군! 궁을 지켜요.':state.offer?'빅장! 길을 막거나 무승부를 받아들여요.':(state.s===1?'초':'한')+' 차례예요.');if(!state.done&&moves.length){const prior=replay(moves.slice(0,-1));if(check(prior.b,prior.s))status='멍군! '+status;else if(check(state.b,state.s))status='장군! '+status}
- if(active.mode==='ai'&&!growthRecorded&&state.done){growthRecorded=true;if(state.done.includes('무승부'))status+=' · AI 단계 유지';else{const winner=state.done.startsWith('한')?1:-1,aiWon=winner===-active.side,result=recordGrowth(growthKey,aiWon);level=result.next;$('level').value=level;choices();status+=' · 다음 AI 단계 '+level+' '+growthLabel(level)}}
+ if(active.mode==='ai'&&!growthRecorded&&state.done){growthRecorded=true;if(state.done.includes('무승부'))status+=' · AI 단계 유지';else{const winner=state.done.startsWith('초')?1:-1,aiWon=winner===-active.side,result=recordGrowth(growthKey,aiWon);level=result.next;$('level').value=level;choices();status+=' · 다음 AI 단계 '+level+' '+growthLabel(level)}}
  $('status').textContent=status;
  $('undo').disabled=!moves.length;$('pass').disabled=!!state.done||thinking||!human()||check(state.b,state.s);
  $('draw').hidden=!state.offer||!!state.done;$('draw').disabled=thinking||!human();
