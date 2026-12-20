@@ -58,3 +58,6 @@ footer{font-size:13px;margin-top:22px;text-align:center}details{margin-top:8px}i
 .token.king:before{background:linear-gradient(145deg,#fff4ca,#e8cb84 70%,#b68842)}.token.king .token-ring{background:linear-gradient(145deg,#fff8df,#f1dda4 65%,#d7b969);box-shadow:inset 0 0 0 2px #b48b43,inset 0 0 0 4px #f9edc9}
 .token.king .token-glyph{font-size:clamp(16px,4.8vw,36px)}
 .point.chosen .token{transform:translateY(-3px) scale(1.045);filter:drop-shadow(0 5px 3px #283f4d70)}
+
+.cho .token-glyph{color:#205d3d}.han .token-glyph{color:#a52e31}
+
