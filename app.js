@@ -1,13 +1,16 @@
-import {startState,advance,replay,legal,check} from './engine.js';
+import {startState,advance,replay,legal,check} from './engine.js?v=game-ui-10-20261220';
 import {token,name} from './pieces.js?v=game-polish-4-20261220';
 import {playMoveSound} from './sound.js?v=game-polish-4-20261220';
 import {lessons} from './lessons.js';
 import {getGrowthLevel,setGrowthLevel,growthLabel,recordGrowth} from './growth.js';
 const $=id=>document.getElementById(id);
+const formationSets=[{name:'상마상마',pieces:['E','H','E','H']},{name:'상마마상',pieces:['E','H','H','E']},{name:'마상마상',pieces:['H','E','H','E']},{name:'마상상마',pieces:['H','E','E','H']}];let formations={cho:1,han:1};
 const names=['유치원',...Array.from({length:6},(_,i)=>'초등 '+(i+1)+'학년'),...Array.from({length:3},(_,i)=>'중학생 '+(i+1)+'학년'),...Array.from({length:3},(_,i)=>'고등학생 '+(i+1)+'학년'),...Array.from({length:4},(_,i)=>'대학생 '+(i+1)+'학년'),'박사','교수','프로 선수'];
 const hints=['자유롭게 말을 골라요.','잡을 수 있는 말을 살펴요.','말의 가치를 살펴요.','중앙의 좋은 자리를 살펴요.','공격과 수비를 비교해요.','궁 주변을 살펴요.','한 수 뒤의 위치를 봐요.','상대의 응수를 살펴요.','두 수 앞을 비교해요.','후보 수를 더 살펴요.','포의 발판을 살펴요.','차의 길을 비교해요.','상대의 공격을 읽어요.','말의 안전을 비교해요.','세 수 앞을 살펴요.','후보를 골라 응수를 읽어요.','더 많은 후보를 비교해요.','말의 협력을 살펴요.','유력한 후보를 깊게 봐요.','현재 가장 깊게 읽는 단계예요.'];
 const growthKey='junhyeok-janggi-player-level',fixedKey='junhyeok-janggi-fixed-level',modeKey='junhyeok-janggi-ai-mode';let aiMode=localStorage.getItem(modeKey)==='fixed'?'fixed':'adaptive';
-let soundPosition=null,resultAnnounced=false;let view='home',mode='ai',level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9),side=1,active={mode:'ai',level:getGrowthLevel(growthKey,1),side:1,aiMode},state=startState(),moves=[],started=false,sel=null,targets=[],worker=null,timeout=null,thinking=false,last=null,elapsed=0,clock=null,li=0,attempt=false,finished=false,growthRecorded=false;
+let soundPosition=null,resultAnnounced=false;let view='home',mode='ai',level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9),side=1,active={mode:'ai',level:getGrowthLevel(growthKey,1),side:1,aiMode},state=startState(formations),moves=[],started=false,sel=null,targets=[],worker=null,timeout=null,thinking=false,last=null,elapsed=0,clock=null,li=0,attempt=false,finished=false,growthRecorded=false;
+function renderFormations(){for(const [key,id,sideValue] of [['han','hanFormations',-1],['cho','choFormations',1]]){const box=$(id);box.textContent='';formationSets.forEach((f,i)=>{const b=document.createElement('button');b.type='button';b.className='formation-card'+(formations[key]===i?' selected':'');b.setAttribute('aria-pressed',String(formations[key]===i));b.setAttribute('aria-label',key==='han'?'한 진영 ':'초 진영 '+f.name);const row=document.createElement('span');row.className='formation-preview';for(const t of f.pieces){const holder=document.createElement('span');holder.innerHTML=token({t,s:sideValue});row.append(holder.firstElementChild)}const label=document.createElement('span');label.className='formation-name';label.textContent=f.name;b.append(row,label);b.onclick=()=>{formations[key]=i;renderFormations()};box.append(b)})}}
+renderFormations();
 function show(v){if(view==='game'&&clock!==null){elapsed+=Date.now()-clock;clock=null}view=v;
  for(const id of ['home','setup','game','learn'])$(id).hidden=id!==v;
  $('nav').hidden=v==='home';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('selected',b.closest('nav')&&b.dataset.view===v));
@@ -43,7 +46,7 @@ function render(){if(!started)return;const position=state.b.map(p=>p?p.s+p.t:"."
  const bottom=active.mode==='human'?1:active.side,top=-bottom;
  for(const [id,s,label] of [['bottom',bottom,active.mode==='human'?'1P':'플레이어'],['top',top,active.mode==='human'?'2P':'AI · '+active.level+'단계 '+growthLabel(active.level)]]){
   const e=$(id);e.textContent=label+' · '+(s===1?'초 🔵':'한 🔴')+(!state.done&&state.s===s?' · 차례':'');e.classList.toggle('active',!state.done&&state.s===s)}
- let status=state.done?('장군! '+state.done):(thinking?'컴퓨터가 생각 중…':check(state.b,state.s)?'장군! 궁을 지켜요.':state.offer?'빅장! 길을 막거나 무승부를 받아들여요.':(state.s===1?'초':'한')+' 차례예요.');if(!state.done&&moves.length){const prior=replay(moves.slice(0,-1));if(check(prior.b,prior.s))status='멍군! '+status;else if(check(state.b,state.s))status='장군! '+status}
+ let status=state.done?('장군! '+state.done):(thinking?'컴퓨터가 생각 중…':check(state.b,state.s)?'장군! 궁을 지켜요.':state.offer?'빅장! 길을 막거나 무승부를 받아들여요.':(state.s===1?'초':'한')+' 차례예요.');if(!state.done&&moves.length){const prior=replay(moves.slice(0,-1),active.formations);if(check(prior.b,prior.s))status='멍군! '+status;else if(check(state.b,state.s))status='장군! '+status}
  if(active.mode==='ai'&&!growthRecorded&&state.done){growthRecorded=true;if(state.done.includes('무승부'))status+=' · AI 단계 유지';else{const winner=state.done.startsWith('초')?1:-1,aiWon=winner===-active.side;if(active.aiMode==='adaptive'){const result=recordGrowth(growthKey,aiWon,1);level=result.next;$('level').value=level;choices();status+=' · 다음 AI 단계 '+level+' '+growthLabel(level)}else status+=' · '+active.level+'단계 유지'}}
  $('status').textContent=status;if(state.done&&!resultAnnounced){resultAnnounced=true;$('resultText').textContent=status;$('resultDialog').showModal()}
  $('undo').disabled=!moves.length;$('pass').disabled=!!state.done||thinking||!human()||check(state.b,state.s);
@@ -61,23 +64,23 @@ function maybeAI(){if(!started||view!=='game'||state.done||human()||thinking)ret
  const localFallback=()=>{if(!strong||usedFallback){finish();return}usedFallback=true;clearTimeout(timeout);if(worker)worker.terminate();try{worker=new Worker('./ai.js',{type:'module'});worker.onmessage=e=>{if(e.data.move)latest=e.data.move;if(e.data.done&&strong&&!e.data.move){localFallback();return}if(e.data.done)finish()};worker.onerror=finish;worker.postMessage({b:state.b,s:state.s,level:active.level});timeout=setTimeout(finish,2200)}catch(e){finish()}};
  try{worker=new Worker(strong?'./fairy-worker.js':'./ai.js',strong?undefined:{type:'module'});worker.onmessage=e=>{if(e.data.loading){$('status').textContent='장기 엔진을 준비하고 있어요. (약 13MB)';return}if(e.data.ready){$('status').textContent='Fairy-Stockfish가 수를 읽고 있어요.';clearTimeout(timeout);timeout=setTimeout(localFallback,Math.max(12000,active.level*2000));return}if(e.data.error){localFallback();return}if(e.data.move)latest=e.data.move;if(e.data.done)finish()};worker.onerror=localFallback;worker.postMessage({b:state.b,s:state.s,level:active.level});timeout=setTimeout(localFallback,strong?120000:2200)}catch(e){localFallback()}
 }
-$('start').onclick=()=>{stop();resultAnnounced=false;level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9);$('level').value=level;choices();state=startState();moves=[];level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9);$('level').value=level;choices();last=null;sel=null;targets=[];elapsed=0;clock=null;growthRecorded=false;started=true;active={mode,level,side,aiMode};show('game')};
-$('undo').onclick=()=>{if(!moves.length)return;stop();moves.pop();state=replay(moves);
- if(active.mode==='ai'&&state.s!==active.side&&moves.length){moves.pop();state=replay(moves)}
+$('start').onclick=()=>{stop();resultAnnounced=false;level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9);$('level').value=level;choices();state=startState(formations);moves=[];level=getGrowthLevel(aiMode==='adaptive'?growthKey:fixedKey,aiMode==='adaptive'?1:9);$('level').value=level;choices();last=null;sel=null;targets=[];elapsed=0;clock=null;growthRecorded=false;started=true;active={mode,level,side,aiMode,formations:{...formations}};show('game')};
+$('undo').onclick=()=>{if(!moves.length)return;stop();moves.pop();state=replay(moves,active.formations);
+ if(active.mode==='ai'&&state.s!==active.side&&moves.length){moves.pop();state=replay(moves,active.formations)}
  last=moves.at(-1)||null;sel=null;targets=[];if(clock===null&&view==='game'&&!state.done)clock=Date.now();render();maybeAI()};
 $('pass').onclick=()=>{if(!thinking&&human()&&!state.done&&!check(state.b,state.s))play(null)};
 $('draw').onclick=()=>{if(state.offer&&!thinking&&human())play(null)};
-function leave(){ $('app').classList.remove('full');$('fullMenu').hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+function leave(){ $('app').classList.remove('full');$('fullMenu').hidden=true;if(document.fullscreenElement){const x=document.exitFullscreen();if(x&&x.catch)x.catch(()=>{})}}
 $('fullscreen').onclick=()=>{$('app').classList.add('full');$('fullMenu').hidden=false;if($('app').requestFullscreen)$('app').requestFullscreen().catch(()=>{})};
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leave()});
-$('fullMenu').onclick=()=>$('menu').showModal();$('menuButton').onclick=()=>$('menu').showModal();$('exit').onclick=()=>{$('menu').close();leave()};
+$('fullMenu').onclick=()=>$('menu').showModal();$('menuButton').onclick=()=>$('menu').showModal();$('fullUndo').onclick=()=>$('undo').click();$('fullExit').onclick=leave;$('fullBack').onclick=()=>$('homeGame').click();$('exit').onclick=()=>{$('menu').close();leave()};
 $('settings').onclick=()=>{leave();stop();show('setup')};
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{$('menu').close();$(b.dataset.action).click()});
 const key='junhyeok-janggi-saves';
 function saves(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}
-function record(){return {version:1,moves,active,elapsed:duration(),date:new Date().toISOString()}}
-function load(r){if(!r||r.version!==1)throw Error();const next=replay(r.moves);
- stop();state=next;moves=r.moves.slice();active={mode:r.active?.mode==='human'?'human':'ai',level:Math.min(20,Math.max(1,+r.active?.level||1)),side:r.active?.side===-1?-1:1,aiMode:r.active?.aiMode==='fixed'?'fixed':'adaptive'};
+function record(){return {version:1,moves,active:{...active,formations:{...(active.formations||formations)}},elapsed:duration(),date:new Date().toISOString()}}
+function load(r){if(!r||r.version!==1)throw Error();const next=replay(r.moves,r.active?.formations);formations={...next.formation};renderFormations();
+ stop();state=next;moves=r.moves.slice();active={mode:r.active?.mode==='human'?'human':'ai',level:Math.min(20,Math.max(1,+r.active?.level||1)),side:r.active?.side===-1?-1:1,aiMode:r.active?.aiMode==='fixed'?'fixed':'adaptive',formations:{...next.formation}};
  mode=active.mode;level=active.level;side=active.side;$('level').value=level;choices();
  elapsed=Math.max(0,Number(r.elapsed)||0);clock=null;started=true;growthRecorded=!!state.done;sel=null;targets=[];last=moves.at(-1)||null;$('saveDialog').close();leave();show('game')}
 function list(){const box=$('saves');box.textContent='';saves().forEach(r=>{const row=document.createElement('div');row.className='save-row';const p=document.createElement('span'),b=document.createElement('button');p.textContent=new Date(r.date).toLocaleString('ko-KR');b.textContent='이어 두기';b.onclick=()=>{try{load(r)}catch(e){$('saveMsg').textContent='기보를 읽지 못했어요.'}};row.append(p,b);box.append(row)})}

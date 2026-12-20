@@ -4,14 +4,16 @@ const inside=(x,y)=>x>=0&&x<9&&y>=0&&y<10;
 const palace=(x,y,s)=>x>=3&&x<=5&&(s===1?y>=7&&y<=9:y>=0&&y<=2);
 const diagonals=[[[3,0],[4,1],[5,2]],[[5,0],[4,1],[3,2]],[[3,7],[4,8],[5,9]],[[5,7],[4,8],[3,9]]];
 const orth=[[1,0],[-1,0],[0,1],[0,-1]];
+export const FORMATIONS=[['E','H','E','H'],['E','H','H','E'],['H','E','H','E'],['H','E','E','H']];
+const formationIndex=n=>Number.isInteger(+n)&&+n>=0&&+n<FORMATIONS.length?+n:1;
 function diagSteps(x,y){const a=[];for(const line of diagonals){const i=line.findIndex(([u,v])=>u===x&&v===y);if(i<0)continue;for(const j of [i-1,i+1])if(line[j])a.push(line[j])}return a}
 function rays(x,y){const a=orth.map(([dx,dy])=>{const r=[];for(let u=x+dx,v=y+dy;inside(u,v);u+=dx,v+=dy)r.push([u,v]);return r});
  for(const line of diagonals){const i=line.findIndex(([u,v])=>u===x&&v===y);if(i<0)continue;
  if(i>0)a.push(line.slice(0,i).reverse());if(i<2)a.push(line.slice(i+1));}return a}
-export function initial(){
+export function initial(formation={}){
  const b=Array(90).fill(null);const put=(x,y,t,s)=>b[y*9+x]={t,s};
- for(const s of [-1,1]){const y=s===1?9:0,cy=s===1?8:1,py=s===1?7:2,sy=s===1?6:3;
- ['R','E','H','G',null,'G','H','E','R'].forEach((t,x)=>{if(t)put(x,y,t,s)});
+ for(const s of [-1,1]){const y=s===1?9:0,cy=s===1?8:1,py=s===1?7:2,sy=s===1?6:3,key=s===1?'cho':'han',arr=FORMATIONS[formationIndex(formation[key])];
+ put(0,y,'R',s);put(1,y,arr[0],s);put(2,y,arr[1],s);put(3,y,'G',s);put(5,y,'G',s);put(6,y,arr[2],s);put(7,y,arr[3],s);put(8,y,'R',s);
  put(4,cy,'K',s);put(1,py,'C',s);put(7,py,'C',s);for(const x of [0,2,4,6,8])put(x,sy,'S',s)}
  return b;
 }
@@ -45,7 +47,7 @@ export function facing(b){const a=b.findIndex(p=>p&&p.s===1&&p.t==='K'),c=b.find
 export function apply(b,m){const n=b.slice();if(m!==null){n[m[1]]=n[m[0]];n[m[0]]=null}return n}
 export function legal(b,s){const a=[];b.forEach((p,i)=>{if(!p||p.s!==s)return;
  for(const j of pseudo(b,i)){if(b[j]?.t==='K')continue;const m=[i,j];if(!check(apply(b,m),s))a.push(m)}});return a}
-export function startState(){return {b:initial(),s:1,passes:0,done:'',offer:false}}
+export function startState(formation={cho:1,han:1}){const f={cho:formationIndex(formation.cho),han:formationIndex(formation.han)};return {b:initial(f),s:1,passes:0,done:'',offer:false,formation:f}}
 export function advance(state,m,known=null){
  const {b,s,passes,done,offer}=state;if(done)throw Error('종료된 대국');
  if(m===null){if(check(b,s))throw Error('장군 중 쉼 불가')}
@@ -54,8 +56,8 @@ export function advance(state,m,known=null){
  if(m===null&&(offer||p>=2))result='무승부';
  if(m!==null&&offer&&face)result='빅장 무승부';
  if(!result&&check(n,next)&&!legal(n,next).length)result=(next===1?'한':'초')+' 승리 · 외통';
- return {b:n,s:next,passes:p,done:result,offer:face};
+ return {b:n,s:next,passes:p,done:result,offer:face,formation:state.formation||{cho:1,han:1}};
 }
-export function replay(moves){if(!Array.isArray(moves)||moves.length>500)throw Error('기보 형식');
- let state=startState();for(const m of moves)state=advance(state,m);return state;
+export function replay(moves,formation={cho:1,han:1}){if(!Array.isArray(moves)||moves.length>500)throw Error('기보 형식');
+ let state=startState(formation);for(const m of moves)state=advance(state,m);return state;
 }
